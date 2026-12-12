@@ -1,0 +1,32 @@
+name: Generate voiceover
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/voiceover.yml'
+      - 'scripts/generate_voiceover.py'
+
+permissions:
+  contents: write
+
+jobs:
+  voiceover:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate voiceover with ElevenLabs
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: python3 scripts/generate_voiceover.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voiceovers
+          path: voiceovers/
+      - name: Commit voiceovers
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add voiceovers
+          git diff --cached --quiet || git commit -m "Add generated voiceovers"
+          git push
