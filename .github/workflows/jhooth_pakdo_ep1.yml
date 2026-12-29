@@ -1,0 +1,26 @@
+name: Generate Jhooth Pakdo Ep1 voiceover
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/jhooth_pakdo_ep1.yml'
+      - 'scripts/generate_jhooth_pakdo_ep1.py'
+
+permissions:
+  contents: read
+
+jobs:
+  jhooth-pakdo-ep1:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate Jhooth Pakdo Ep1 Hindi voiceovers and SFX with ElevenLabs
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ARMAN || secrets.ELEVENLABS_API_KEY }}
+        run: python3 scripts/generate_jhooth_pakdo_ep1.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jhooth_pakdo_ep1_voices
+          path: jhooth_pakdo_ep1_voices/
+          retention-days: 7
