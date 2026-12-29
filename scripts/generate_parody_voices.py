@@ -2,7 +2,6 @@ import json
 import os
 import sys
 import urllib.error
-import urllib.parse
 import urllib.request
 
 KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
@@ -35,150 +34,65 @@ def call(method, path, body=None, raw=False):
         return e.code, e.read().decode("utf-8", "ignore")[:500]
 
 
-# Check account tier & quota without printing secrets
-st, user = call("GET", "/v1/user/subscription")
-print("subscription status:", st)
-if st == 200 and isinstance(user, dict):
-    print(
-        "tier:", user.get("tier"),
-        "used:", user.get("character_count"),
-        "limit:", user.get("character_limit"),
-    )
-
-# Inspect available premade/account voices
-st, my_res = call("GET", "/v1/voices")
-print("my voices status:", st)
-if st != 200:
-    sys.exit(f"Failed to list voices: {st} {my_res}")
-
-all_voices = my_res.get("voices", [])
-print(f"Total account voices: {len(all_voices)}")
-for v in all_voices:
-    labels = v.get("labels") or {}
-    print(
-        f"  - {v['voice_id']} | {v.get('name')} | cat={v.get('category')} "
-        f"| gender={labels.get('gender')} | age={labels.get('age')} | desc={labels.get('description')}"
-    )
-
-# Classify male/female voices by labels + fallback descriptions
-def get_label(v, k):
-    return str((v.get("labels") or {}).get(k, "")).lower()
-
-def get_name(v):
-    return str(v.get("name", "")).lower()
-
-# Optionally test if shared Hindi voices can be added/used on this plan
-hindi_shared_added = []
-if isinstance(user, dict) and str(user.get("tier", "")).lower() != "free":
-    q = urllib.parse.urlencode({"language": "hi", "page_size": 12})
-    sst, sres = call("GET", "/v1/shared-voices?" + q)
-    print("shared-voices hi status:", sst)
-    if sst == 200 and isinstance(sres, dict):
-        for sv in sres.get("voices", [])[:12]:
-            owner = sv.get("public_owner_id")
-            vid = sv.get("voice_id")
-            if owner and vid:
-                ast, _ = call("POST", f"/v1/voices/add/{owner}/{vid}", {"new_name": sv.get("name", "hi_voice")})
-                if ast == 200:
-                    hindi_shared_added.append(sv)
-                    if len(hindi_shared_added) >= 6:
-                        break
-    if hindi_shared_added:
-        st, my_res = call("GET", "/v1/voices")
-        if st == 200:
-            all_voices = my_res.get("voices", [])
-
-males = [v for v in all_voices if get_label(v, "gender") == "male"]
-females = [v for v in all_voices if get_label(v, "gender") == "female"]
-if not males:
-    males = all_voices[:]
-if not females:
-    females = all_voices[:]
-
-print(f"Found {len(males)} male voices, {len(females)} female voices")
-
-used_ids = set()
-
-def pick_voice(candidates, preferred_keywords, fallback_pool):
-    # First pass: unused voice matching preferred keywords in name/description/age/use_case
-    for kw in preferred_keywords:
-        for v in candidates:
-            vid = v["voice_id"]
-            if vid in used_ids:
-                continue
-            blob = " ".join([
-                get_name(v),
-                get_label(v, "description"),
-                get_label(v, "age"),
-                get_label(v, "use_case"),
-                get_label(v, "accent"),
-                str(v.get("description", "")).lower(),
-            ])
-            if kw in blob:
-                used_ids.add(vid)
-                return v
-    # Second pass: any unused from candidates
-    for v in candidates:
-        if v["voice_id"] not in used_ids:
-            used_ids.add(v["voice_id"])
-            return v
-    # Third pass: any unused from fallback pool
-    for v in fallback_pool:
-        if v["voice_id"] not in used_ids:
-            used_ids.add(v["voice_id"])
-            return v
-    return candidates[0]
-
-# Distinct character-to-voice assignments (no cloning of real people)
-char_voices = {
-    "salman": pick_voice(
-        males,
-        ["deep", "authoritative", "confident", "middle aged", "middle-aged", "baritone", "narrator", "host", "george", "brian", "daniel", "callum", "marcus"],
-        all_voices,
-    ),
-    "mc_stan": pick_voice(
-        males,
-        ["raspy", "gravelly", "intense", "husky", "energetic", "street", "callum", "charlie", "clyde", "harry", "adam"],
-        all_voices,
-    ),
-    "yung_dsa": pick_voice(
-        males,
-        ["young", "youthful", "casual", "bright", "liam", "will", "chris", "eric", "josh", "sam"],
-        all_voices,
-    ),
-    "narrator": pick_voice(
-        males,
-        ["conversational", "expressive", "warm", "friendly", "witty", "chris", "will", "eric", "liam", "bill", "roger"],
-        all_voices,
-    ),
-    "dost": pick_voice(
-        males,
-        ["animated", "quirky", "funny", "excited", "casual", "young", "harry", "charlie", "roger", "bill", "antoni"],
-        all_voices,
-    ),
-    "girlfriend": pick_voice(
-        females,
-        ["young", "expressive", "sassy", "confident", "jessica", "aria", "sarah", "laura", "rachel", "alice", "matilda", "lily"],
-        all_voices,
-    ),
+# Direct premade voice IDs (works even when API key lacks voices_read permission)
+CHAR_VOICE_CANDIDATES = {
+    "salman": [
+        ("Brian", "nPczCjzI2devNBz1zQrb"),
+        ("George", "JBFqnCBsd6RMkjVDRZzb"),
+        ("Adam", "pNInz6obpgDQGcFmaJgB"),
+        ("Daniel", "onwK4e9ZLuTAKqWW03F9"),
+    ],
+    "mc_stan": [
+        ("Callum", "N2lVS1w4EtoT3dr4eOWO"),
+        ("Harry", "SOYHLrjzK2X1ezoPC6cr"),
+        ("Charlie", "IKne3meq5aSn9XLyUdCD"),
+        ("Adam", "pNInz6obpgDQGcFmaJgB"),
+    ],
+    "yung_dsa": [
+        ("Liam", "TX3LPaxmHKxFdv7VOQHJ"),
+        ("Will", "bIHbv24MWmeRgasZH58o"),
+        ("Eric", "cjVigY5qzO86Huf0OWal"),
+    ],
+    "narrator": [
+        ("Chris", "iP95p4xoKVk53GoZ742B"),
+        ("Roger", "CwhRBWXzGAHq8TQ4Fs17"),
+        ("Bill", "pqHfZKP75CvOlQylNhV4"),
+    ],
+    "dost": [
+        ("Charlie", "IKne3meq5aSn9XLyUdCD"),
+        ("Harry", "SOYHLrjzK2X1ezoPC6cr"),
+        ("Roger", "CwhRBWXzGAHq8TQ4Fs17"),
+        ("Eric", "cjVigY5qzO86Huf0OWal"),
+    ],
+    "girlfriend": [
+        ("Jessica", "cgSgspJ2msm6clMCkdW9"),
+        ("Laura", "FGY2WhTYpPnrIDTdsKH5"),
+        ("Sarah", "EXAVITQu4vr4xnSDxMaL"),
+        ("Lily", "pFZP5JQG7iQjIQuC4Bku"),
+    ],
 }
 
-print("Selected character voices:")
-for ch, v in char_voices.items():
-    print(f"  {ch} -> {v.get('name')} ({v['voice_id']})")
+# Optional discovery if voices_read happens to be available; never fail if missing
+st, my_res = call("GET", "/v1/voices")
+print("optional /v1/voices status:", st)
+if st == 200 and isinstance(my_res, dict):
+    voices = my_res.get("voices", [])
+    print(f"Discovered {len(voices)} account voices")
+    for v in voices:
+        labels = v.get("labels") or {}
+        print(f"  - {v['voice_id']} | {v.get('name')} | {labels.get('gender')} | {labels.get('age')} | {labels.get('description')}")
 
-# Per-character voice tuning for natural expressive non-robotic Hindi comedy
-voice_settings = {
-    "narrator":   {"stability": 0.42, "similarity_boost": 0.72, "style": 0.48, "speed": 1.08, "use_speaker_boost": True},
-    "salman":     {"stability": 0.48, "similarity_boost": 0.78, "style": 0.42, "speed": 0.96, "use_speaker_boost": True},
-    "mc_stan":    {"stability": 0.35, "similarity_boost": 0.75, "style": 0.55, "speed": 1.04, "use_speaker_boost": True},
-    "yung_dsa":   {"stability": 0.45, "similarity_boost": 0.75, "style": 0.45, "speed": 1.06, "use_speaker_boost": True},
-    "dost":       {"stability": 0.34, "similarity_boost": 0.70, "style": 0.60, "speed": 1.12, "use_speaker_boost": True},
+VOICE_SETTINGS = {
+    "narrator":   {"stability": 0.40, "similarity_boost": 0.72, "style": 0.50, "speed": 1.10, "use_speaker_boost": True},
+    "salman":     {"stability": 0.48, "similarity_boost": 0.78, "style": 0.45, "speed": 0.96, "use_speaker_boost": True},
+    "mc_stan":    {"stability": 0.34, "similarity_boost": 0.76, "style": 0.58, "speed": 1.05, "use_speaker_boost": True},
+    "yung_dsa":   {"stability": 0.44, "similarity_boost": 0.75, "style": 0.48, "speed": 1.07, "use_speaker_boost": True},
+    "dost":       {"stability": 0.32, "similarity_boost": 0.70, "style": 0.62, "speed": 1.12, "use_speaker_boost": True},
     "girlfriend": {"stability": 0.38, "similarity_boost": 0.75, "style": 0.58, "speed": 1.05, "use_speaker_boost": True},
 }
 
 # Exact dialogues written in Devanagari/Hinglish for crisp natural ElevenLabs Hindi pronunciation
-# Note: censored word in line 06 is omitted before TTS and replaced with a crisp 1kHz censor beep in audio mix.
+# Censored word in line 06 is omitted before TTS and replaced with a crisp 1kHz censor beep during audio mix.
 LINES = [
     {
         "id": "01_narrator_hook",
@@ -243,68 +157,82 @@ LINES = [
     },
 ]
 
-# Preferred model order (eleven_multilingual_v2 gives rich natural Hindi acting)
-MODELS = ["eleven_multilingual_v2", "eleven_flash_v2_5"]
+MODELS = ["eleven_multilingual_v2", "eleven_flash_v2_5", "eleven_v3"]
 
+# Keep consistent voice per character across multiple lines once chosen
+locked_voices = {}
 results = []
+
 for line in LINES:
     ch = line["char"]
-    voice = char_voices[ch]
-    vid = voice["voice_id"]
-    settings = voice_settings[ch]
+    settings = VOICE_SETTINGS[ch]
+    candidates = [locked_voices[ch]] if ch in locked_voices else CHAR_VOICE_CANDIDATES[ch]
     ok = False
-    for model_id in MODELS:
-        body = {
-            "text": line["tts"],
-            "model_id": model_id,
-            "voice_settings": settings,
-        }
-        st, audio = call("POST", f"/v1/text-to-speech/{vid}?output_format=mp3_44100_128", body, raw=True)
-        print(f"TTS {line['id']} ({ch}/{voice.get('name')}, {model_id}): {st}")
-        if st == 200 and isinstance(audio, (bytes, bytearray)) and len(audio) > 1000:
-            path = os.path.join(OUT, f"{line['id']}.mp3")
-            with open(path, "wb") as f:
-                f.write(audio)
-            results.append({
-                "id": line["id"],
-                "char": ch,
-                "voice_name": voice.get("name"),
-                "voice_id": vid,
-                "model_id": model_id,
-                "bytes": len(audio),
-                "prepend_beep": line.get("prepend_beep", False),
-                "tts": line["tts"],
-            })
-            ok = True
-            break
-        else:
-            print("  err:", audio if isinstance(audio, str) else len(audio))
-    if not ok:
-        # Retry once with default first voice in case selected voice is restricted
-        fallback_v = males[0] if ch != "girlfriend" else females[0]
-        if fallback_v["voice_id"] != vid:
-            body = {"text": line["tts"], "model_id": "eleven_multilingual_v2", "voice_settings": settings}
-            st, audio = call("POST", f"/v1/text-to-speech/{fallback_v['voice_id']}?output_format=mp3_44100_128", body, raw=True)
-            print(f"  RETRY {line['id']} ({fallback_v.get('name')}): {st}")
-            if st == 200 and len(audio) > 1000:
+    for vname, vid in candidates:
+        for model_id in MODELS:
+            # eleven_v3 may not accept all voice_settings keys on older versions; keep clean payload
+            if model_id == "eleven_v3":
+                payload = {
+                    "text": line["tts"],
+                    "model_id": model_id,
+                    "voice_settings": {
+                        "stability": settings["stability"],
+                        "similarity_boost": settings["similarity_boost"],
+                    },
+                }
+            else:
+                payload = {
+                    "text": line["tts"],
+                    "model_id": model_id,
+                    "voice_settings": settings,
+                }
+            st, audio = call(
+                "POST",
+                f"/v1/text-to-speech/{vid}?output_format=mp3_44100_128",
+                payload,
+                raw=True,
+            )
+            print(f"TTS {line['id']} ({ch}/{vname}, {model_id}): {st}")
+            if st == 200 and isinstance(audio, (bytes, bytearray)) and len(audio) > 1000:
+                locked_voices[ch] = (vname, vid)
                 path = os.path.join(OUT, f"{line['id']}.mp3")
                 with open(path, "wb") as f:
                     f.write(audio)
                 results.append({
                     "id": line["id"],
                     "char": ch,
-                    "voice_name": fallback_v.get("name"),
-                    "voice_id": fallback_v["voice_id"],
-                    "model_id": "eleven_multilingual_v2",
+                    "voice_name": vname,
+                    "voice_id": vid,
+                    "model_id": model_id,
                     "bytes": len(audio),
                     "prepend_beep": line.get("prepend_beep", False),
                     "tts": line["tts"],
                 })
                 ok = True
+                break
+            else:
+                err_txt = audio if isinstance(audio, str) else f"{len(audio)} bytes"
+                print("  err:", err_txt)
+                # If key itself is missing TTS permission or quota exhausted, fail fast
+                if st == 401 and "missing_permissions" in err_txt and "text_to_speech" in err_txt:
+                    sys.exit(f"API key missing text_to_speech permission: {err_txt}")
+                if st == 401 and "quota_exceeded" in err_txt:
+                    sys.exit(f"ElevenLabs quota exceeded: {err_txt}")
+        if ok:
+            break
     if not ok:
-        sys.exit(f"Failed to generate line {line['id']}")
+        sys.exit(f"Failed to generate line {line['id']} for character {ch}")
 
 with open(os.path.join(OUT, "manifest.json"), "w", encoding="utf-8") as f:
-    json.dump({"voices": {k: {"name": v.get("name"), "id": v["voice_id"]} for k, v in char_voices.items()}, "lines": results}, f, ensure_ascii=False, indent=2)
+    json.dump(
+        {
+            "voices": {k: {"name": v[0], "id": v[1]} for k, v in locked_voices.items()},
+            "lines": results,
+        },
+        f,
+        ensure_ascii=False,
+        indent=2,
+    )
 
 print(f"SUCCESS: generated {len(results)} / {len(LINES)} lines")
+print("Locked voices:", {k: v[0] for k, v in locked_voices.items()})
