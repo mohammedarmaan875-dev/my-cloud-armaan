@@ -72,7 +72,7 @@ CHAR_VOICE_CANDIDATES = {
     ],
 }
 
-# Optional discovery if voices_read happens to be available; never fail if missing
+# Optional discovery if voices_read is available; dynamically choose 6 distinct voices from account!
 st, my_res = call("GET", "/v1/voices")
 print("optional /v1/voices status:", st)
 if st == 200 and isinstance(my_res, dict):
@@ -81,6 +81,54 @@ if st == 200 and isinstance(my_res, dict):
     for v in voices:
         labels = v.get("labels") or {}
         print(f"  - {v['voice_id']} | {v.get('name')} | {labels.get('gender')} | {labels.get('age')} | {labels.get('description')}")
+
+    if voices:
+        def _lbl(v, k):
+            return str((v.get("labels") or {}).get(k, "")).lower()
+
+        def _blob(v):
+            return " ".join([
+                str(v.get("name", "")).lower(),
+                _lbl(v, "description"),
+                _lbl(v, "age"),
+                _lbl(v, "use_case"),
+                _lbl(v, "accent"),
+                str(v.get("description", "")).lower(),
+            ])
+
+        males = [v for v in voices if _lbl(v, "gender") == "male"] or voices[:]
+        females = [v for v in voices if _lbl(v, "gender") == "female"] or voices[:]
+        used = set()
+
+        def _pick(pool, kws):
+            for kw in kws:
+                for v in pool:
+                    if v["voice_id"] not in used and kw in _blob(v):
+                        used.add(v["voice_id"])
+                        return (v.get("name", "voice"), v["voice_id"])
+            for v in pool:
+                if v["voice_id"] not in used:
+                    used.add(v["voice_id"])
+                    return (v.get("name", "voice"), v["voice_id"])
+            for v in voices:
+                if v["voice_id"] not in used:
+                    used.add(v["voice_id"])
+                    return (v.get("name", "voice"), v["voice_id"])
+            return (pool[0].get("name", "voice"), pool[0]["voice_id"])
+
+        dyn = {
+            "salman":     _pick(males, ["deep", "baritone", "authoritative", "middle", "broadcaster", "narrator", "brian", "george", "adam", "daniel"]),
+            "mc_stan":    _pick(males, ["raspy", "gravelly", "husky", "intense", "street", "callum", "harry", "charlie"]),
+            "yung_dsa":   _pick(males, ["young", "youthful", "energetic", "bright", "casual", "liam", "will", "eric"]),
+            "narrator":   _pick(males, ["conversational", "warm", "friendly", "storyteller", "chris", "roger", "bill"]),
+            "dost":       _pick(males, ["quirky", "funny", "animated", "excited", "casual", "young", "charlie", "harry", "roger"]),
+            "girlfriend": _pick(females, ["playful", "young", "expressive", "bright", "jessica", "laura", "sarah", "lily", "alice"]),
+        }
+        print("Dynamically mapped character voices:", {k: v[0] for k, v in dyn.items()})
+        for ch, pair in dyn.items():
+            # Put dynamically discovered account voice first, followed by fallback list
+            existing = [p for p in CHAR_VOICE_CANDIDATES[ch] if p[1] != pair[1]]
+            CHAR_VOICE_CANDIDATES[ch] = [pair] + existing
 
 VOICE_SETTINGS = {
     "narrator":   {"stability": 0.40, "similarity_boost": 0.72, "style": 0.50, "speed": 1.10, "use_speaker_boost": True},

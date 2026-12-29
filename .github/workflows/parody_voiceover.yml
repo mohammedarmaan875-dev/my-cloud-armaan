@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Generate multi-character Hindi voiceovers with ElevenLabs
         env:
-          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ARMAN || secrets.ELEVENLABS_API_KEY }}
         run: python3 scripts/generate_parody_voices.py
       - uses: actions/upload-artifact@v4
         with:
