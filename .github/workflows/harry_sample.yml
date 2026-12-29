@@ -1,0 +1,26 @@
+name: Generate Harry sample voice
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/gen_harry_sample.py'
+      - '.github/workflows/harry_sample.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  harry-voice:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate Harry dialogue line with ElevenLabs
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ARMAN || secrets.ELEVENLABS_API_KEY }}
+        run: python3 scripts/gen_harry_sample.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hp_sample_voice
+          path: hp_sample_voice/
+          retention-days: 7
