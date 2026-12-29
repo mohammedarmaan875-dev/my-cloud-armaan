@@ -1,0 +1,26 @@
+name: Generate parody voiceover
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/parody_voiceover.yml'
+      - 'scripts/generate_parody_voices.py'
+
+permissions:
+  contents: read
+
+jobs:
+  parody-voiceover:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate multi-character Hindi voiceovers with ElevenLabs
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: python3 scripts/generate_parody_voices.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parody_voices
+          path: parody_voices/
+          retention-days: 7
