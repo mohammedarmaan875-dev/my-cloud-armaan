@@ -1,0 +1,26 @@
+name: Generate Papa Beta Zara Idhar Aana voices
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/papa_beta_voices.yml'
+      - 'scripts/generate_papa_beta_voices.py'
+
+permissions:
+  contents: read
+
+jobs:
+  papa-beta-voices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate expressive Hindi voiceovers with ElevenLabs
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ARMAN || secrets.ELEVENLABS_API_KEY }}
+        run: python3 scripts/generate_papa_beta_voices.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: papa_beta_voices
+          path: papa_beta_voices/
+          retention-days: 7
