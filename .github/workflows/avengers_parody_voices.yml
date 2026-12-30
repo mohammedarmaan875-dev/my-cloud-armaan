@@ -1,0 +1,26 @@
+name: Generate Avengers Doomsday Parody voices
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/avengers_parody_voices.yml'
+      - 'scripts/generate_avengers_parody_voices.py'
+
+permissions:
+  contents: read
+
+jobs:
+  avengers-parody-voices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate multi-character Hindi voiceovers with ElevenLabs
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ARMAN || secrets.ELEVENLABS_API_KEY }}
+        run: python3 scripts/generate_avengers_parody_voices.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: avengers_parody_voices
+          path: avengers_parody_voices/
+          retention-days: 7
