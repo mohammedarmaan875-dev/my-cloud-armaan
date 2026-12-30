@@ -1,0 +1,26 @@
+name: Generate Birds Ka Interview voices
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/bird_interview_voices.yml'
+      - 'scripts/generate_bird_interview_voices.py'
+
+permissions:
+  contents: read
+
+jobs:
+  bird-interview-voices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate expressive Hindi character voices with ElevenLabs
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ARMAN || secrets.ELEVENLABS_API_KEY }}
+        run: python3 scripts/generate_bird_interview_voices.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bird_interview_voices
+          path: bird_interview_voices/
+          retention-days: 7
