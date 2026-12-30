@@ -1,0 +1,26 @@
+name: Generate Bridge Explainer voices
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/bridge_explainer_voices.yml'
+      - 'scripts/generate_bridge_explainer_voices.py'
+
+permissions:
+  contents: read
+
+jobs:
+  bridge-explainer-voices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate expressive Hindi explainer voices with ElevenLabs
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ARMAN || secrets.ELEVENLABS_API_KEY }}
+        run: python3 scripts/generate_bridge_explainer_voices.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bridge_explainer_voices
+          path: bridge_explainer_voices/
+          retention-days: 7
