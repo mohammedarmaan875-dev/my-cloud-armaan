@@ -1,0 +1,26 @@
+name: Generate Nadi Cross Kaise Kare voices
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/nadi_cross_voices.yml'
+      - 'scripts/generate_nadi_cross_voices.py'
+
+permissions:
+  contents: read
+
+jobs:
+  nadi-cross-voices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate expressive Hindi voices with ElevenLabs
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ARMAN || secrets.ELEVENLABS_API_KEY }}
+        run: python3 scripts/generate_nadi_cross_voices.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nadi_cross_voices
+          path: nadi_cross_voices/
+          retention-days: 7
